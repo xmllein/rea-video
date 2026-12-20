@@ -1,6 +1,6 @@
 ---
 name: rea-video
-description: 逆向拆解一条视频是怎么做出来的——逐镜头判断实拍 / 影视片段 / AI 生成 / 3D 渲染 / 2D 动画 / 定格动画 / 代码模板渲染 / 录屏截图 / 静态图推拉 / 静帧，以及实拍是否经过 AI 加工（换脸、对口型、风格化），标出后期叠加层（逐句字幕时间轴、花字、标题、贴纸 / GIF / 表情包、画中画）和用户真实素材，拆解人声、背景音乐、音效（卡在哪个画面事件上）与剪辑节奏，并给出可执行的复刻方案（可用 capsule-cinema、ChatCut 等复刻）；也能抓魔术揭秘、反转、高潮、穿帮等特殊时刻，出逐帧图解和慢放。当用户给出参考视频、问"这条视频怎么做的 / 是不是 AI / 用了什么素材 / 怎么复刻 / 想二创或做一条同款 / 魔术怎么变的 / 抓高光"时使用。Use when the user shares a reference video and asks how it was made, whether it is AI, what footage it uses, how to remake it, or how a magic trick works; reply in the user's language.
+description: 逆向拆解一条视频是怎么做出来的：逐镜头判断实拍 / AI 生成 / 3D / 动画 / 代码渲染 / 录屏等制作方式，拆字幕包装、人声音乐音效和用户真实素材，给出可执行的复刻方案；也能找魔术揭秘、反转、高潮、穿帮等特殊时刻。当用户给出参考视频、问"这条视频怎么做的 / 是不是 AI / 用了什么素材 / 怎么复刻 / 想二创或做一条同款 / 魔术怎么变的 / 抓高光"时使用。Use when the user shares a reference video and asks how it was made, whether it is AI, what footage it uses, how to remake it, or how a magic trick works; reply in the user's language.
 ---
 
 # rea-video：视频制作方式逆向拆解
@@ -20,20 +20,31 @@ description: 逆向拆解一条视频是怎么做出来的——逐镜头判断�
 
 先跑 `rea-video --help`。没装就按 `references/setup.md` 安装（需要 ffmpeg、Python ≥ 3.10）。
 
-VLM（能看图的多模态模型）建议配，不强制，配置方法也在 `references/setup.md`。没配也照常跑，不要因此中止：
-- 你自己能看图：你就是这次的"VLM"，按下面的「看图复核并入」做。
-- 你看不了图：遵守 `references/review.md` 的「看不了图时的规则」，回复开头就跟用户说清楚这次判断不了是实拍还是 AI，并告诉用户怎么配 VLM。
+VLM（能看图的多模态模型）建议配，不强制，配置方法也在 `references/setup.md`。没配也照常跑，不要因此中止。
 
-**VLM 是否真的生效，以 `rea-video summary` 的 `VLM:` 一行为准**：`failed` / `not_configured` 等同没开，报告里如实写。
+先确认两件事，再按下表选路径：
+- **你能不能看图**：能打开图片（比如 `survey` 输出的总览图、`storyboard.jpg`、`shots/*.jpg`）并描述画面内容，就算能。
+- **VLM 有没有生效**：开跑前按有没有配置（`rea-video memory` 里的 `env_file`、`vlm` 偏好）估计；跑完 `decompose` 以 `rea-video summary` 的 `VLM:` 一行为准，`failed` / `not_configured` 等同没开，按"否"那一行继续，报告里如实写。
+
+| 你能看图 | VLM 生效 | 怎么做 | 回复里怎么写 |
+|---|---|---|---|
+| 能 | 否 | 你就是这次的 VLM：先 `survey` 定切点，`decompose` 不加 `--vlm`，再做「看图复核并入」 | "未开 VLM，由 agent 看图复核" |
+| 能 | 是 | `decompose --vlm`（会自动做 survey），之后仍做「看图复核并入」：独立判断，不照抄 VLM；标了「有分歧」的镜头核对 VLM 的证据在截图里是否真的看得见 | 照抄 `VLM:` 一行，并写"已由 agent 看图复核" |
+| 不能 | 是 | `decompose --vlm`，跳过看图复核；不推翻融合后的制作方式判断，工具和 VLM 有分歧的镜头列进不确定点 | 照抄 `VLM:` 一行 |
+| 不能 | 否 | 照常拆，遵守 `references/review.md` 的「看不了图时的规则」：不推翻工具的制作方式判断，"实拍还是 AI 待确认"原样保留 | 开头就说清这次判断不了是实拍还是 AI；末尾一句话建议配 VLM 后加 `--vlm` 重跑 |
+
+为什么开了 VLM 也要看图复核、融合规则、原片和转码视频的特殊规则，都在 `references/review.md`。
 
 ## 1. 标准流程
 
 ```bash
 # ⓪ 先看记住了什么：用户偏好（默认引擎、是否开 VLM、给你的偏好说明）和常见纠正类型
 rea-video memory
-# ① 先看后拆（能看图、没开 VLM 时）：小格总览图只定切点和转场，看不清的地方逐帧放大再看，最后逐镜挑关键帧、判断画面怎么做的。
+# ① 先看后拆：只在你能看图、又不开 VLM 时跑；开了 VLM 就跳过，decompose 会自动做。
+#    结果写在 -o 目录里，第 ② 步的 decompose 用同一个 -o 就会读它来切镜（不同目录读不到，会退回切镜检测器的切点）。
+#    小格总览图只定切点和转场，看不清的地方逐帧放大再看，最后逐镜挑关键帧、判断画面怎么做的。
 #    按输出的 images 看图，把答案写进 waiting 里的文件，再跑同一条命令，直到 status 是 done；同一轮的图自己一次看完、一起答（最省 token）；图多（4 张以上）再分给几个子 agent 并发。
-#    答案按 JEV 格式只写选项和概率，是 same 的 gap 不写；放大图先写 scenes（每块依次出现了哪几个东西）；关键帧图上整张写一次 look，不用改的镜头不写。开了 VLM 时 decompose 会自动做这一步
+#    答案按 JEV 格式只写选项和概率，是 same 的 gap 不写；放大图先写 scenes（每块依次出现了哪几个东西）；关键帧图上整张写一次 look，不用改的镜头不写。
 rea-video survey ref.mp4 -o out/ref
 # ② 拆解（产出 out/<名>/VIDEO.md + video/（给你读的拆片包）、report.html / report.md（给用户看）、breakdown.json、storyboard.jpg、audio.png、shots/、stems/）
 rea-video --env-file <你的 .env> decompose ref.mp4 -o out/ref --vlm --lang <zh|en>   # --lang 按用户提问的语言选（见「交付给用户」）；没有 VLM 配置就去掉 --env-file 和 --vlm；字幕/花字是纯英文就加 --ocr-lang en，是日文就加 --ocr-lang ja，是韩文就加 --ocr-lang ko；台词是孟加拉语就加 --asr-lang bn
@@ -48,21 +59,13 @@ rea-video summary out/ref/breakdown.json
 **没看过画面，不回答"是实拍还是 AI"。**帧率、噪声、设备信息都能被插帧、转码、手机导出改掉，没有 VLM 也没有 agent 看过图时，工具一律标"实拍还是 AI 待看图确认"。至少要做的是每镜的 `label_probs` 和 `evidence`（找形变、物体前后不一致、物理错误这类破绽）；叙事、角色、表演、打光这些按用户要的再填。看不了图又没开 VLM 时，跟用户说清楚判断不了、怎么补上（见 `references/review.md`），不要替工具选边。
 
 ```bash
-rea-video review out/ref                      # 写出 review_tasks.json（每镜要看的图、工具判断、优先级）和 review_answers.json（答案模板）
-# 读 review_tasks.json 的 instructions，逐镜看 images 里的图（priority=high 必看），把 label_probs / evidence / description / narrative / embedded_assets 填进 review_answers.json；narrative 是「这个镜头在讲什么」：role 选叙事作用（抓注意 / 交代背景 / 补信息 / 给证据 / 转折 / 给结论 / 引导行动 / 渲染情绪），point 一句话写它讲的那一点，报告会连成「叙事线」；若某镜头实为多刀合并（暗底图形与暗底口播交替时容易被合成一个长镜头），可加 split_suggestion（cuts 切点秒数 + labels 各段类别 + note），报告会在该镜头标注拆分建议，镜头边界本身不变
-# 有人在演的镜头填 performance：主情绪、强度、看得见的表情和动作、镜头里的变化、说话的语气；复刻提示词和配音会照它还原表演
-# 大幅度全身动作本身是看点（舞蹈、打斗、健身）的镜头再填 performance.move / movers / full_body / backdrop，复刻会改走「动作驱动」，按背景杂不杂、神态重不重要选驱动方式；带货、口播、边唱边小幅度动的不填（对口型 / 数字人就能做）
-# 顶层 cast 填整片的角色 / 场景 / 道具（同一个角色跨镜头认成同一个，外观写到能据此复刻）和一句视觉风格；没开 VLM 时报告的「角色、场景与道具」一节全靠这里
-# 顶层 story 填报告开头的「核心看点」：summary 一句话、hook 开头几秒怎么抓人、highlights 2–4 条能火的做法（手法 + 第几秒 + 为什么有效）
-# 画面里拍到带字的东西（手机屏幕、包装、招牌）时，每镜填 overlay_text：这一镜后期加的字幕 / 花字原文，其余 OCR 文字报告当成画面内容
-# 同一段成片出现不止一次（开头先放预告、结尾完整放）时，在较短的那处填 same_clip_as：另一处的镜头号，复刻只生成一次
+rea-video review out/ref                      # 写出 review_tasks.json（每镜要看的图、工具判断、优先级、填写说明）和 review_answers.json（答案模板）
+# 读 review_tasks.json 的 instructions，逐镜看 images 里的图（priority=high 必看），把答案填进 review_answers.json
 rea-video apply-review out/ref --by <你的名字>  # 并入：重写 breakdown.json、report.md、report.html，打印改判了哪些镜头
 rea-video summary out/ref/breakdown.json      # 用并入后的结果写回复
 ```
 
-没看过的镜头 label_probs 留空 `{}`，会被跳过。你的答案会和确定性结果融合（不是直接覆盖），所以帧率、AIGC 标识这类强证据仍然起作用；如果并入后的结论和你的看法不同，在回复里写明理由。
-
-融合规则、看不了图时怎么办、原片 / 转码视频的特殊规则，见 `references/review.md`。能看图时**一定要做看图复核**，开了 VLM 也要做，并且独立判断，不要照抄 VLM。
+哪些字段必填、哪些按情况填（叙事、表演、角色、看点、拆分建议、包装修正等），速查表在 `references/review.md`「答案字段」。没看过的镜头 `label_probs` 留空 `{}`，会被跳过。你的答案会和确定性结果融合（不是直接覆盖），所以帧率、AIGC 标识这类强证据仍然起作用；如果并入后的结论和你的看法不同，在回复里写明理由。
 
 然后**一定要自己复核**，不要直接转述工具输出：
 
@@ -95,7 +98,16 @@ rea-video summary out/ref/breakdown.json      # 用并入后的结果写回复
 
 ## 2. 交付给用户
 
-按 `references/output-template.md` 回复：先一句话结论，再内容与角色（这条视频讲什么、主要角色和场景），叙事线（每一步在抓注意、补信息还是给结论，见 `video/content.md`；建议用户保留这条线、换成自己的案例和素材来重写，不只是换个主角），然后复刻方案（按生成单元 / 拍摄场次组织）、分镜表、剪辑包装、声音、真实素材清单、不确定点，最后给 `report.html` 路径（用户版报告：先讲三层、再给照着做的复刻步骤，用户自己就能复刻）；用户要 PDF 时运行 `rea-video pdf out/ref` 生成 `report.pdf`（需要本机有 Chrome / Chromium / Edge）。不要把 breakdown.json 贴进对话。
+按 `references/output-template.md` 回复，先拆解、后复刻，两块不混：一句话结论，内容与角色（这条视频讲什么、主要角色和场景），叙事线（每一步在抓注意、补信息还是给结论，见 `video/content.md`；建议用户保留这条线、换成自己的案例和素材来重写，不只是换个主角），分镜表，拍法与打光（有实拍时），剪辑包装，声音，真实素材清单，不确定点；然后是复刻方案（按生成单元 / 拍摄场次组织），最后给 `report.html` 路径（用户版报告：先讲三层、再给照着做的复刻步骤，用户自己就能复刻）和 `VLM:` 一行。用户要 PDF 时运行 `rea-video pdf out/ref` 生成 `report.pdf`（需要本机有 Chrome / Chromium / Edge）。不要把 breakdown.json 贴进对话。
+
+发出前对一遍：
+- `VLM:` 一行照抄了，没生效就如实写，回复里的说法和「0. 环境」表里对应那一行一致。
+- 能看图时做了看图复核；改过 `review_answers.json` 的，最后一次 `apply-review` 在最后一次修改之后。
+- 结论用的是并入后的 `summary` / 拆片包，和工具不同的地方写了理由。
+- 标了"待确认"的镜头、普通配乐的来源都进了不确定点，并写了还缺什么、怎么确认。
+- 报告语言和回复语言按下面的顺序定了。
+- 给了 `report.html` 路径。
+- 没在用户确认前调用付费生成。
 
 用户想复刻、二创、做同款或照着做一条自己的，或问用什么工具做、怎么实现时，在回复末尾告知可以用哪些工具来做（`references/remake-tools.md` 里列的都写，各一句）；只问是不是 AI、用了什么素材这类识别问题时不列；用户选了哪种，按那种的文档帮他接上（`references/chatcut.md`、`doubao.md`、`capsule-cinema.md`、`code-render.md`、`diy.md`）。
 
@@ -109,11 +121,12 @@ rea-video summary out/ref/breakdown.json      # 用并入后的结果写回复
 报告分两部分：第一部分是拆解（结构，和用什么模型无关），第二部分是复刻方案（按一个模型排）。拆解不要因为复刻去合并镜头。
 
 有 AI 镜头时，复刻方案按用户的意图和实际用的模型来排：
-1. 定模型：用户这次提到的模型优先，其次是常用模型（`rea-video prefs engine <id>`），都没有就默认 MiniMax H3，不用为此停下来问。再确认整条都用模型重做，还是只生成原片里 AI 做的镜头；要换什么、换成什么、有没有参考图。写进 `out/ref/remake/intent.yaml`：
+1. 定模型：用户这次提到的模型优先，其次是常用模型（`rea-video prefs engine <id>`），都没有就默认 MiniMax H3，不用为此停下来问，回复里写明按哪个模型排的。再看用户要哪种复刻方式：按原片方式（默认，只生成原片里 AI 做的镜头，实拍的出拍摄方案）、整条用模型重做，还是整条改成真机实拍；要换什么、换成什么、有没有参考图。写进 `out/ref/remake/intent.yaml`：
 
    ```yaml
    model: seedance-2.5
-   generate: all          # all：整条用模型生成；ai（默认）：只生成 AI 镜头，实拍的出拍摄方案
+   mode: ai               # match（默认）：按原片方式；ai：整条用模型生成；shoot：整条按真机实拍出拍摄方案（同 plan --mode）
+                          # 旧写法 generate: ai | all 仍可用，等同 mode: match | ai
    swaps:
      - from: 女主播
        to: 三十岁左右的男主播，短发，深色西装
@@ -129,7 +142,11 @@ rea-video summary out/ref/breakdown.json      # 用并入后的结果写回复
 
    **换主体不是照搬动作。**逐镜看原片里人碰到被换主体的动作，问新主体：有没有这个部件（没口袋不能插兜）、当前状态允不允许（拉好拉链的衣服扒不开）、重量材质对不对（厚羽绒转身不会飘）。不成立的写进 `adapt`：首选保留手臂动作、改成新主体能做到的效果；也可以先在画面里完成状态变化，或去掉这个动作。生成后在这些秒数抽帧核对。
 2. 方案按这个模型的最新实际情况来：`rea-video models <id>` 看能力地图里的资料和核实日期，再上网核对它最新的官方文档和更新（有没有新版本，单次时长、参考视频 / 参考图的数量和时长、一次多镜头、首尾帧、原生音频、提示词写法有没有变）。能力地图里没有、或和最新资料不一致的，按能力地图的格式写进 `~/.rea-video/capabilities/models/<id>.yaml`（同 id 会覆盖自带的），写上来源和核实日期。
-3. `rea-video plan out/ref`：按意图和模型出报告第二部分，并做方案检查。工具按模型能吃什么选输入方式（参考原片视频 / 每镜一张原片关键帧 / 首尾帧 / 纯文字），在单次时长和参考数量以内用最少的调用装下所有镜头，原片参考擦掉字幕后放在 `remake/refs/`。只换外观、动作和运镜照原片时，模型支持视频编辑可以加 `--strategy edit`；每个镜头角色都不一样的混剪，方案检查会提示考虑逐镜首帧。镜头运动以画面为准，实测的 `camera_traj` 只当线索。
+3. `rea-video plan out/ref`：按意图和模型出报告第二部分，并做方案检查。工具按模型能吃什么选输入方式（参考原片视频 / 每镜一张原片关键帧 / 首尾帧 / 纯文字），在单次时长和参考数量以内用最少的调用装下所有镜头，原片参考擦掉字幕后放在 `remake/refs/`。只换外观、动作和运镜照原片时，模型支持视频编辑可以加 `--strategy edit`；每个镜头角色都不一样的混剪，方案检查会提示考虑逐镜首帧。镜头运动以画面为准，实测的 `camera_traj` 只当线索。其他可以覆盖的地方（默认都是自动选，不用就不加）：
+   - 复刻方式：`--mode match|ai|shoot`，同 `intent.yaml` 的 `mode`。
+   - 输入方式：`--strategy remix|keyframes|frames|text`，强制改用参考视频 / 多图关键帧 / 首尾帧 / 纯文字。
+   - 原片参考的形式：`--video-ref none|source|depth|edge`（喂给视频模型）、`--image-ref none|source|depth|edge`（喂给前置生图）。换了场景或原背景很杂时，用 `depth` / `edge` 只留结构；神态要复刻时留 `source`。
+   - 执行渠道的上限和能力地图不一样时（比如聚合渠道一次能收 14 张参考图、15 秒参考视频）：`--max-images N`、`--max-ref-video-s S`，传 0 恢复能力地图的值。
 4. 写之前上网搜这个模型的提示词写法和同类镜头的优质提示词：先看口碑好的创作者的实测（X、YouTube、B站、小红书等），再看官方文档和示例；平台的教程页（CapCut、fal 这类）只当二手资料。参考结构和写法，不照抄内容；和能力地图不一致的按第 2 步记下来。报告里的草稿已按这个模型的分镜、参考标签、首帧纯运动精简和台词音效格式排好，再按它的写法（`rea-video models <id>`，或这个模型的提示词 skill）核对改写成最终提示词放进 `out/ref/remake/prompts.json`（`{"G1": "..."}`，图片编号按单元里参考图的顺序；单跑命令行时也可直接用 `rea-video plan out/ref --rewrite-prompts` 自动按模型指南重写并校验），再跑一次 `rea-video plan`，直到方案检查没有 ❌。
 5. 把方案给用户看（调用次数、每次喂什么、检查结果），用户同意后再生成。
 
