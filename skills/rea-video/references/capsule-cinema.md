@@ -28,12 +28,13 @@ rea-video 负责拆解和复刻方案，capsule-cinema 负责生成、拼接和�
 
 ```bash
 CC=$CAPSULE_CINEMA_ROOT   # capsule-cinema 仓库路径
-cd $CC
-python3.12 scripts/remake_reference.py recipes /abs/out/ref                 # 先看有没有合适的配方；有就按配方做，没有再走下面的通用流程
-python3.12 scripts/remake_reference.py prepare /abs/out/ref                 # 出任务和交接文件，不计费
-python3.12 scripts/remake_reference.py run /abs/out/ref/remake/jobs.json --dry-run   # 先给用户看任务；--only G2 只跑一个单元
-python3.12 scripts/remake_reference.py run /abs/out/ref/remake/jobs.json    # 用户确认后再跑（计费）
-python3.12 scripts/remake_reference.py assemble /abs/out/ref                # 拼回原时间线 + compare.mp4 + 结构验收
+PY="${CAPSULE_CINEMA_PYTHON:-$CC/.venv/bin/python}"   # capsule-cinema 自己的解释器（Windows 是 $CC/.venv/Scripts/python.exe）
+cd "$CC"
+"$PY" scripts/remake_reference.py recipes /abs/out/ref                 # 先看有没有合适的配方；有就按配方做，没有再走下面的通用流程
+"$PY" scripts/remake_reference.py prepare /abs/out/ref                 # 出任务和交接文件，不计费
+"$PY" scripts/remake_reference.py run /abs/out/ref/remake/jobs.json --dry-run   # 先给用户看任务；--only G2 只跑一个单元
+"$PY" scripts/remake_reference.py run /abs/out/ref/remake/jobs.json    # 用户确认后再跑（计费）
+"$PY" scripts/remake_reference.py assemble /abs/out/ref                # 拼回原时间线 + compare.mp4 + 结构验收
 rea-video capsule-draft out/ref/breakdown.json --capsule-root $CC --capsule-name xxx [--write-capsule]
 ```
 

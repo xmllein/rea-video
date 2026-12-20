@@ -1,6 +1,38 @@
 # 看图复核规则
 
-SKILL.md 第 1 节流程的补充：看图结果怎么和工具融合，以及几类容易判错的情况。
+SKILL.md 第 1 节流程的补充：答案里填什么、看图结果怎么和工具融合，以及几类容易判错的情况。
+
+## 为什么开了 VLM 也要看图复核
+
+实测（仓库 `eval/RESULTS.md`，现有评测集上）：agent 看图复核并入比单开 Gemini VLM 更准；Gemini 容易把卡通 3D 风格的 AI 视频判成 3D 渲染、把画进画面的游戏界面判成录屏，只开 VLM 不做复核时在留出集上曾低于只用工具。所以能看图时开了 VLM 也要做，并且独立判断，不照抄 VLM。
+
+外部 VLM 也有你替代不了的部分：它能直接看视频片段的运动、听音轨。你只能看静帧、听不了声音时，音效和人声来源照样标"待确认"。
+
+## 答案字段（review_answers.json）
+
+完整定义和取值以 `review_tasks.json` 的 `instructions` 为准，这里是速查：哪些必填、哪些按情况填。没看过的镜头 `label_probs` 留空 `{}`，会被跳过。
+
+| 字段 | 位置 | 什么时候填 | 要点 |
+|---|---|---|---|
+| `label_probs` | 每镜 | 看过的镜头必填 | 11 类概率，和为 1；看不出就把概率分散开 |
+| `evidence` | 每镜 | 必填 | 看到的具体证据：形变、物体前后不一致、物理错误、真手真环境 |
+| `image_source` | 每镜 | 静图类镜头最要紧 | `ai_image` / `photo` / `graphic` / `screenshot` / `unknown` |
+| `description` | 每镜 | 尽量填 | 主体、动作、场景、运镜；代码渲染按元素编号写清是什么（见 `taxonomy.md`「代码渲染镜头怎么写 description」） |
+| `embedded_assets` | 每镜 | 画面里有真实素材时 | `kind` + `is_real_material`（见 `materials.md`） |
+| `narrative` | 每镜 | 尽量填 | `role` 选叙事作用（抓注意 / 交代背景 / 补信息 / 给证据 / 转折 / 给结论 / 引导行动 / 渲染情绪），`point` 一句话写它讲的那一点，去掉具体的人和产品也成立；报告连成「叙事线」 |
+| `ai_edits` | 每镜 | 实拍或定格被 AI 加工过时 | `kind` + `evidence`（类别见 `taxonomy.md`） |
+| `replication` | 每镜 | AI / 3D / 实拍镜头，尤其没开 VLM、提示词缺失时 | `image_prompt` / `video_prompt` / `video_prompt_en` / `motion_prompt` / `motion_prompt_en`，只写这一镜 |
+| `aspects` | 每镜 | 实拍 / 写实镜头 | 补像素测不出的：机位角度、自拍还是支架、主光是什么光源、眼神光、轮廓光 / 背景灯、画面里的光源 |
+| `performance` | 每镜 | 有人在演时 | 主情绪、强度、看得见的表情和动作、镜头里的变化、说话的语气；大幅度全身动作本身是看点（舞蹈、打斗、健身）时再填 `move` / `movers` / `full_body` / `backdrop`，复刻会改走「动作驱动」；带货、口播、边唱边小幅度动的不填 |
+| `split_suggestion` | 每镜 | 一个镜头其实是多刀合并时（暗底图形和暗底口播交替最常见） | `cuts` 切点秒数、`labels` 各段类别（比 cuts 多一个）、`note`；报告只标注拆分建议，镜头边界不变 |
+| `overlay_text` | 每镜 | 画面里拍到带字的东西（手机屏幕、包装、招牌）时 | 这一镜后期加的字幕 / 花字原文，其余 OCR 文字报告当成画面内容 |
+| `same_clip_as` | 每镜 | 同一段成片出现不止一次（开头预告、结尾完整放）时 | 在较短的那处填另一处的镜头号，复刻只生成一次 |
+| `cast` | 顶层 | 尽量填；没开 VLM 时报告「角色、场景与道具」全靠它 | `characters` / `scenes` / `props` / `style`；同一个角色跨镜头认成同一个，外观写到能据此复刻 |
+| `story` | 顶层 | 尽量填 | 报告开头的「核心看点」：`summary` 一句话、`hook` 开头几秒怎么抓人、`highlights` 2–4 条（手法 + 第几秒 + 为什么有效） |
+| `aspects` | 顶层 | 有实拍镜头时 | 机位 / 场景、推测设备、整体布光、剪辑手法、视频形式 |
+| `packaging.stickers` | 顶层 | 工具标了「需要看图确认」的贴纸 | `is_overlay`（后期贴的还是画面本身的）+ `what` |
+| `packaging.text` | 顶层 | 花字、标签分错类时 | 改 `kind`（subtitle / huazi / title / label / counter / scene） |
+| `packaging.missed` | 顶层 | 工具漏掉的贴纸、动图 | `t0` / `t1` / `what` / `where` |
 
 ## 融合规则
 
