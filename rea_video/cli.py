@@ -804,7 +804,7 @@ def cmd_correct(args) -> int:
 def cmd_plan(args) -> int:
     """The remake part of the report, from the remake intent (remake/intent.yaml: model, generate all or only the AI
     shots, what is swapped for what). The breakdown itself is not touched."""
-    from .generation import load_intent, save_intent
+    from .generation import INTENT_FILE, PROMPTS_FILE, load_intent, prompts_error, save_intent
     from .integrations.capsule_cinema import ref_clips
     from .pipeline import finalize
     from .plan import CAP, Planner, user_capabilities
@@ -812,6 +812,12 @@ def cmd_plan(args) -> int:
 
     out = Path(args.out_dir)
     intent = load_intent(out)
+    broken = [(INTENT_FILE, intent.get("error"))] + ([(PROMPTS_FILE, prompts_error(out))] if args.rewrite_prompts else [])
+    for name, why in broken:
+        if why:  # both are written by hand: saving over one that cannot be read would lose what is in it
+            print(U(f"rea-video: {out / name} 读不了，没有改动它。改好后再跑一次：{why}",
+                    f"rea-video: {out / name} cannot be read and was left as it is. Fix it and run again: {why}"), file=sys.stderr)
+            return 2
     if args.model:
         intent["model"] = args.model
     if getattr(args, "mode", None):

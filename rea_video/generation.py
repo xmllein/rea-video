@@ -134,13 +134,18 @@ def load_intent(out: Path) -> dict:
     if not p.is_file():
         return clean_intent({})
     try:
-        return clean_intent(yaml.safe_load(p.read_text(encoding="utf-8")))
-    except yaml.YAMLError as exc:
+        got = yaml.safe_load(p.read_text(encoding="utf-8"))
+    except (yaml.YAMLError, UnicodeDecodeError) as exc:
         return {**clean_intent({}), "error": str(exc)[:200]}
+    if got is not None and not isinstance(got, dict):
+        return {**clean_intent({}), "error": T("内容不是「键: 值」的形式", "the content is not a set of key: value lines")}
+    return clean_intent(got)
 
 
 def save_intent(out: Path, intent: dict) -> Path:
     p = Path(out) / INTENT_FILE
+    if intent.get("error"):  # what load_intent could not read is still the user's file: never write over it
+        raise ValueError(f"{p}: {intent['error']}")
     p.parent.mkdir(parents=True, exist_ok=True)
     keep_keys = ("model", "mode", "generate", "strategy", "video_ref", "image_ref", "max_images", "max_ref_video_s",
                  "swaps", "adapt", "notes", "native_dialogue")
@@ -157,6 +162,19 @@ def load_prompts(out: Path) -> dict[str, str]:
     except (OSError, ValueError):
         return {}
     return {k: v for k, v in got.items() if isinstance(v, str) and v.strip()} if isinstance(got, dict) else {}
+
+
+def prompts_error(out: Path) -> str | None:
+    """Why remake/prompts.json cannot be used, if it is there. load_prompts reads a broken file as empty, so anything
+    about to save over it checks this first: the prompts in it would be lost."""
+    p = Path(out) / PROMPTS_FILE
+    if not p.is_file():
+        return None
+    try:
+        got = json.loads(p.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        return str(exc)[:200]
+    return None if isinstance(got, dict) else T("内容不是一个 JSON 对象", "the content is not a JSON object")
 
 
 def save_prompts(out: Path, prompts: dict[str, str]) -> Path:
@@ -1263,6 +1281,9 @@ def rewrite_prompts(plan: dict, out: Path, client=None) -> dict[str, str]:
     units = plan.get("units") or []
     if not units:
         return {}
+    broken = prompts_error(out)
+    if broken:
+        raise ValueError(broken)
     if client is None:
         from .vlm import make_client
 
