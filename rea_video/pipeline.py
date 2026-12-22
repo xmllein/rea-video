@@ -1019,7 +1019,7 @@ def finalize(breakdown: dict, out: Path, engine: str | None = None) -> dict:
         from .generation import load_intent, save_intent
 
         it = load_intent(out)
-        if not it.get("model"):
+        if not it.get("model") and not it.get("error"):  # an unreadable intent stays as it is; the plan's checks report it
             save_intent(out, {**it, "model": engine})
     from .generation import DEFAULT_MODEL, load_intent
     from .memory import pref

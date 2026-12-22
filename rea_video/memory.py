@@ -18,7 +18,7 @@ from pathlib import Path
 
 from .classify import LABEL_ZH, LABELS, top
 from .i18n import T, U, semi
-from .util import ASR_LANGS, OCR_LANGS
+from .util import ASR_LANGS, LOG, OCR_LANGS
 
 PREF_KEYS = {
     "engine": "复刻计划默认的视频引擎（decompose / remake-plan 的 --engine）",
@@ -53,16 +53,48 @@ def home() -> Path:
 
 # ---------------- preferences ----------------------------------------------------------------------
 
-def load_prefs() -> dict:
+_WARNED: set[str] = set()  # prefs are read many times per run: say once that the file is broken
+
+
+def _read_prefs() -> dict:
+    """prefs.json, {} when there is none. ValueError when it is there but cannot be used."""
+    p = home() / "prefs.json"
     try:
-        return json.loads((home() / "prefs.json").read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+        prefs = json.loads(p.read_text(encoding="utf-8"))
+    except FileNotFoundError:
         return {}
+    except (OSError, ValueError) as exc:
+        raise ValueError(U(f"{p} 读不了：{exc}", f"{p} cannot be read: {exc}")) from exc
+    if not isinstance(prefs, dict) or not isinstance(prefs.get("notes", []), list):
+        raise ValueError(U(f"{p} 读不了：要是一个 JSON 对象，notes 是列表", f"{p} cannot be read: it must be a JSON object, with notes as a list"))
+    return prefs
+
+
+def load_prefs() -> dict:
+    """For reading: a broken file counts as no preferences, with a warning."""
+    try:
+        return _read_prefs()
+    except ValueError as exc:
+        if str(home()) not in _WARNED:
+            _WARNED.add(str(home()))
+            LOG.warning("%s%s", exc, U("；这次按没有偏好处理", "; running without preferences"))
+        return {}
+
+
+def _prefs_to_change() -> dict:
+    """For changing: a broken file is an error, since saving over it would drop everything else in it."""
+    try:
+        return _read_prefs()
+    except ValueError as exc:
+        raise ValueError(U(f"{exc}。没有改动它，改好或删掉后再试", f"{exc}. It was left as it is: fix or delete it, then try again")) from exc
 
 
 def _save_prefs(prefs: dict) -> None:
     home().mkdir(parents=True, exist_ok=True)
-    (home() / "prefs.json").write_text(json.dumps(prefs, ensure_ascii=False, indent=2), encoding="utf-8")
+    p = (home() / "prefs.json").resolve()  # a prefs.json linked from elsewhere stays a link
+    tmp = p.with_name(f"{p.name}.{os.getpid()}.tmp")  # an interrupted write must not leave half a file
+    tmp.write_text(json.dumps(prefs, ensure_ascii=False, indent=2), encoding="utf-8")
+    tmp.replace(p)
 
 
 def set_pref(key: str, value: str | None) -> dict:
@@ -81,7 +113,7 @@ def set_pref(key: str, value: str | None) -> dict:
             raise ValueError(U(f"lang 只能是 {' / '.join(LANGS)}", f"lang must be one of: {' / '.join(LANGS)}"))
     if value is not None and key in ("env_file", "capsule_root"):
         value = str(Path(value).expanduser().resolve())
-    prefs = load_prefs()
+    prefs = _prefs_to_change()
     if value is None:
         prefs.pop(key, None)
     else:
@@ -91,7 +123,7 @@ def set_pref(key: str, value: str | None) -> dict:
 
 
 def add_note(text: str) -> dict:
-    prefs = load_prefs()
+    prefs = _prefs_to_change()
     notes = prefs.setdefault("notes", [])
     if text not in notes:
         notes.append(text)
@@ -100,7 +132,7 @@ def add_note(text: str) -> dict:
 
 
 def remove_note(index: int) -> dict:
-    prefs = load_prefs()
+    prefs = _prefs_to_change()
     notes = prefs.get("notes", [])
     if not 1 <= index <= len(notes):
         raise ValueError(U(f"没有第 {index} 条偏好说明（共 {len(notes)} 条）", f"no preference note {index} ({len(notes)} in total)"))
