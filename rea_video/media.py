@@ -8,7 +8,7 @@ import subprocess
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Iterator
+from typing import Iterable, Iterator
 
 import numpy as np
 
@@ -332,6 +332,12 @@ def _run_ffmpeg(cmd: list[str], what: str) -> None:
     got = subprocess.run(cmd, capture_output=True)
     if got.returncode != 0:
         raise MediaError(f"ffmpeg failed ({what}): {got.stderr.decode(errors='ignore').strip()[-300:] or got.returncode}")
+
+
+def concat_list(files: Iterable[str | Path]) -> str:
+    """The text of a list file for ffmpeg's concat demuxer. A quote in a path (a folder called Bob's clip) ends the
+    quoted name early unless it is escaped."""
+    return "".join("file '" + str(Path(f).resolve()).replace("'", "'\\''") + "'\n" for f in files)
 
 
 def cut_clip(path: str | Path, start: float, duration: float, out_path: str | Path, width: int = 480,

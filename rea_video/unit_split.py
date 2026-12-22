@@ -13,6 +13,8 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+from .util import read_image
+
 SHORT_SIDE = 108  # decode size for cut detection
 
 
@@ -155,7 +157,7 @@ def split_unit(video_file: Path, shot_ids: list[int], trim_to: float, out_dir: P
         for i, s in enumerate(ref_shots):
             ff = (s.get("assets") or {}).get("first_frame")
             p = Path(bdir) / ff if (bdir and ff) else None
-            im = cv2.imread(str(p)) if p and p.is_file() else None
+            im = read_image(p) if p and p.is_file() else None
             if im is not None:
                 ref_vecs[i] = _struct_vec(im, vec_size)
     groups = [[pc] for pc in pieces] if len(pieces) == n else group_pieces(pieces, n, ref_mid, ref_dur, ref_vecs, piece_vecs)

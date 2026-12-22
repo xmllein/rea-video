@@ -12,18 +12,19 @@ from __future__ import annotations
 
 import json
 import math
+import shutil
 import subprocess
 from pathlib import Path
 
 import cv2
 import numpy as np
 
-from .media import duration_s
+from .media import concat_list, duration_s
 from .util import LOG, read_json, read_image
 
 
 def _ff(args: list[str], cwd: Path | None = None) -> None:
-    subprocess.run(["ffmpeg", "-v", "error", "-y", *args], check=True, cwd=cwd)
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-nostdin", *args], check=True, cwd=cwd)
 
 
 def render_still_motion(image: Path, out: Path, duration: float, size: tuple[int, int], fps: float,
@@ -354,7 +355,7 @@ def unit_shots(b: dict, results: dict, udir: Path, size: tuple[int, int], fps: f
         whole = fitted[0]
         if len(fitted) > 1:
             lst = udir / f"{uid}.txt"
-            lst.write_text("".join(f"file '{f.resolve()}'\n" for f in fitted), encoding="utf-8")
+            lst.write_text(concat_list(fitted), encoding="utf-8")
             whole = udir / f"{uid}.mp4"
             _ff(["-f", "concat", "-safe", "0", "-i", str(lst), "-c", "copy", str(whole)])
         at = 0
@@ -422,7 +423,7 @@ def assemble(breakdown_path: Path, results_path: Path, out_dir: Path | None = No
             legend.append((sh["index"], "original"))
         parts.append(seg)
     lst = seg_dir / "concat.txt"
-    lst.write_text("".join("file '" + str(p.resolve()).replace("'", "'\\''") + "'\n" for p in parts), encoding="utf-8")
+    lst.write_text(concat_list(parts), encoding="utf-8")
     silent = out_dir / "remake_silent.mp4"
     _ff(["-f", "concat", "-safe", "0", "-i", str(lst), "-c", "copy", str(silent)])
     overlay_log: dict = {}
@@ -447,8 +448,8 @@ def assemble(breakdown_path: Path, results_path: Path, out_dir: Path | None = No
         total = sum(n for _, n in bounds.values())
         _ff(["-i", str(silent), "-i", str(src), "-map", "0:v", "-map", "1:a?", "-c:v", "copy", "-c:a", "aac",
              "-t", f"{total / fps:.6f}", str(final)])
-    else:
-        final = silent
+    else:  # a source without sound: the same file name as any other remake
+        shutil.copyfile(silent, final)
     compare = out_dir / "compare.mp4"
     ch = 720 if h >= 720 else h - h % 2
     label = ",drawtext=text='{t}':x=10:y=10:fontcolor=white:box=1:boxcolor=black@0.5"
