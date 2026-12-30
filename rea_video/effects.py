@@ -14,6 +14,8 @@ from pathlib import Path
 
 import numpy as np
 
+from .media import on_video_clock
+
 LOG = logging.getLogger(__name__)
 
 MODEL_NAME = "bandit-v2-multi.onnx"
@@ -42,7 +44,8 @@ def _load_mono(path: str | Path) -> np.ndarray | None:
     r = subprocess.run(["ffmpeg", "-v", "error", "-i", str(path), "-vn", "-ac", "1", "-ar", str(SR), "-f", "f32le", "-"], capture_output=True)
     if r.returncode != 0 or not r.stdout:
         return None
-    return np.frombuffer(r.stdout, np.float32).copy()
+    x = on_video_clock(np.frombuffer(r.stdout, np.float32), path, SR).copy()
+    return x if len(x) else None
 
 
 def _stft(y: np.ndarray) -> np.ndarray:

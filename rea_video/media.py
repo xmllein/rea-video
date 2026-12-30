@@ -353,10 +353,43 @@ def cut_clip(path: str | Path, start: float, duration: float, out_path: str | Pa
     return out_path
 
 
+def audio_lead(path: str | Path) -> float:
+    """Seconds from the first picture to the first sound: positive when the sound starts later, negative when it
+    starts earlier, 0.0 for a file with only one of the two or with no start times."""
+    try:
+        streams = ffprobe(path).get("streams", [])
+    except (MediaError, OSError, ValueError):
+        return 0.0
+    starts: dict[str, float] = {}
+    for s in streams:
+        kind = s.get("codec_type")
+        if kind not in ("video", "audio") or kind in starts or s.get("disposition", {}).get("attached_pic"):
+            continue
+        try:
+            starts[kind] = float(s.get("start_time"))
+        except (TypeError, ValueError):
+            return 0.0
+    if len(starts) < 2 or not all(np.isfinite(v) for v in starts.values()):
+        return 0.0
+    return starts["audio"] - starts["video"]
+
+
+def on_video_clock(x: np.ndarray, path: str | Path, sr: int) -> np.ndarray:
+    """Decoded samples (time on the last axis) moved onto the clock the frames use, where 0 is the first picture.
+    ffmpeg hands over the sound from its own first sample, so a track that starts 1.5 s into the video would put
+    every beat, word and effect 1.5 s early: silence goes in front of it, and sound from before the first picture
+    is dropped."""
+    n = int(round(audio_lead(path) * sr))
+    if n > 0:
+        return np.pad(x, [(0, 0)] * (x.ndim - 1) + [(n, 0)])
+    return x[..., -n:] if n < 0 else x
+
+
 def extract_audio(path: str | Path, sr: int = 16000) -> np.ndarray | None:
     cmd = ["ffmpeg", "-v", "error", "-nostdin", "-i", str(path), "-vn", "-ac", "1", "-ar", str(sr), "-f", "s16le", "-"]
     proc = subprocess.run(cmd, capture_output=True)
     if proc.returncode != 0 or not proc.stdout:
         LOG.debug("no audio extracted: %s", proc.stderr.decode(errors="ignore")[:200])
         return None
-    return np.frombuffer(proc.stdout, dtype=np.int16).astype(np.float32) / 32768.0
+    x = on_video_clock(np.frombuffer(proc.stdout, dtype=np.int16).astype(np.float32) / 32768.0, path, sr)
+    return x if len(x) else None
