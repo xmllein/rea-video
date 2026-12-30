@@ -158,11 +158,14 @@ def load_corrections() -> list[dict]:
     if not p.is_file():
         return []
     out = []
-    for line in p.read_text(encoding="utf-8").splitlines():
+    # line by line from bytes: one damaged line (a stray byte, a half-written entry) costs that line, not the whole log
+    for line in p.read_bytes().splitlines():
         try:
-            out.append(json.loads(line))
+            c = json.loads(line)
         except ValueError:
             continue
+        if isinstance(c, dict):
+            out.append(c)
     return out
 
 
@@ -324,10 +327,13 @@ def export_labels(path: Path) -> int:
                                  **({"label": c["label"]} if c.get("label") else {}),
                                  **({"real": c["real_material"]} if c.get("real_material") is not None else {})}
     videos = []
-    for key, v in by_video.items():
+    names = [f"user_{Path(v['video']).stem}"[:60] for v in by_video.values()]
+    for (key, v), name in zip(by_video.items(), names):
         shots = sorted(v["shots"].values(), key=lambda s: s["start"])
-        entry = {"id": f"user_{Path(v['video']).stem}"[:60], "path": f"<填入 {v['video']} 的路径>", "source": "user_corrections",
-                 "video_key": key}
+        # eval keeps each sample's breakdown in a folder named by its id: two files both called final.mp4 need two ids
+        if names.count(name) > 1:
+            name = f"{name[:53]}_{str(key)[:6]}"
+        entry = {"id": name, "path": f"<填入 {v['video']} 的路径>", "source": "user_corrections", "video_key": key}
         segs = [[round(s["start"], 3), round(s["end"], 3), s["label"]] for s in shots if "label" in s]
         reals = [[round(s["start"], 3), round(s["end"], 3), s["real"]] for s in shots if "real" in s]
         if segs:

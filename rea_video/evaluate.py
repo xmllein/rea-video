@@ -305,21 +305,24 @@ def evaluate(labels_path: Path, out: Path, use_vlm: bool = False, ocr: bool = Tr
         for s in b["shots"]:
             mid = (s["start"] + s["end"]) / 2
             acc = gt_at(entry, mid)
-            if acc is None:
-                continue
-            pred = s["base"]["label"]
-            hit = pred in acc
-            v_tot += s["duration"]
-            v_ok += s["duration"] if hit else 0.0
-            primary = sorted(acc)[0] if len(acc) > 1 else next(iter(acc))
-            confusion[primary if not hit else pred][pred] += s["duration"]
-            # where the misjudgements sit: by picture size and by camera move
-            res, cam = resolution_bucket(b["source"]), (s.get("features") or {}).get("camera", "unknown")
-            _add_slice(by_res, res, s["duration"], hit, primary, pred)
-            _add_slice(by_cam, cam, s["duration"], hit, primary, pred)
-            shots.append({"shot": s["index"], "t": [s["start"], s["end"]], "pred": pred, "conf": s["base"]["confidence"], "camera": cam,
-                          "gt": sorted(acc), "ok": hit})
             gt_real = real_at(entry, mid)
+            if acc is None and gt_real is None:
+                continue
+            if acc is None:  # only the real-material answer is known here (a correction made with --real alone)
+                shots.append({"shot": s["index"], "t": [s["start"], s["end"]]})
+            else:
+                pred = s["base"]["label"]
+                hit = pred in acc
+                v_tot += s["duration"]
+                v_ok += s["duration"] if hit else 0.0
+                primary = sorted(acc)[0] if len(acc) > 1 else next(iter(acc))
+                confusion[primary if not hit else pred][pred] += s["duration"]
+                # where the misjudgements sit: by picture size and by camera move
+                res, cam = resolution_bucket(b["source"]), (s.get("features") or {}).get("camera", "unknown")
+                _add_slice(by_res, res, s["duration"], hit, primary, pred)
+                _add_slice(by_cam, cam, s["duration"], hit, primary, pred)
+                shots.append({"shot": s["index"], "t": [s["start"], s["end"]], "pred": pred, "conf": s["base"]["confidence"], "camera": cam,
+                              "gt": sorted(acc), "ok": hit})
             if gt_real is not None:
                 pred_real = bool((s.get("material") or {}).get("has_real_material"))
                 m_tot += s["duration"]
