@@ -14,6 +14,7 @@ from pathlib import Path
 
 import numpy as np
 
+from .media import on_video_clock
 from .util import fetch, model_threads, sha256_file
 
 LOG = logging.getLogger(__name__)
@@ -83,7 +84,8 @@ def load_stereo(path: str | Path) -> np.ndarray | None:
                        capture_output=True)
     if r.returncode != 0 or not r.stdout:
         return None
-    return np.frombuffer(r.stdout, np.float32).reshape(-1, 2).T.copy()
+    x = on_video_clock(np.frombuffer(r.stdout, np.float32).reshape(-1, 2).T, path, SR).copy()
+    return x if x.shape[1] else None
 
 
 def save_wav(x: np.ndarray, path: Path) -> None:
